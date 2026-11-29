@@ -1,0 +1,230 @@
+
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VIKKI ADMIN - QR Scanner</title>
+
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 20px;
+  font-family: Arial, sans-serif;
+  background: #f5f6fa;
+  text-align: center;
+}
+
+h2 { color: #2100ff; }
+
+button {
+  border: none;
+  border-radius: 12px;
+  padding: 16px 25px;
+  margin: 8px;
+  color: white;
+  font-size: 17px;
+  background: linear-gradient(
+    90deg,
+    #2100FF,
+    #5700D4,
+    #9200BC,
+    #D00080,
+    #F04442,
+    #FF9900
+  );
+}
+
+.scanner {
+  position: relative;
+  max-width: 450px;
+  margin: 20px auto;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #111;
+}
+
+video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+
+.frame {
+  position: absolute;
+  inset: 20%;
+  border: 3px solid #ffffff;
+  border-radius: 15px;
+  pointer-events: none;
+}
+
+#result {
+  padding: 20px;
+  background: white;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+  font-weight: bold;
+}
+
+[hidden] {
+  display: none !important;
+}
+</style>
+</head>
+
+<body>
+
+<h2>VIKKI ADMIN</h2>
+<p>KIỂM KÊ TÀI SẢN - QR SCANNER</p>
+
+<button id="start" onclick="openCamera()">
+  QUÉT QR
+</button>
+
+<div class="scanner" id="scanner" hidden>
+  <video id="video" autoplay playsinline muted></video>
+  <div class="frame"></div>
+</div>
+
+<canvas id="canvas" hidden></canvas>
+
+<div id="result">Chưa quét mã QR</div>
+
+<button id="next" onclick="scanNext()" hidden>
+  QUÉT TIẾP
+</button>
+
+<button id="stop" onclick="closeCamera()" hidden>
+  ĐÓNG CAMERA
+</button>
+
+<script>
+const video = document.getElementById('video');
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d', {
+  willReadFrequently: true
+});
+
+let stream = null;
+let scanning = false;
+let frameId = null;
+let opening = false;
+
+async function openCamera() {
+  if (opening || stream) return;
+  opening = true;
+
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: {
+        facingMode: { exact: 'environment' },
+        width: { ideal: 1280 },
+        height: { ideal: 720 }
+      },
+      audio: false
+    });
+
+    video.srcObject = stream;
+    document.getElementById('scanner').hidden = false;
+
+    await video.play();
+
+    document.getElementById('start').hidden = true;
+    document.getElementById('stop').hidden = false;
+
+    scanNext();
+
+  } catch (e) {
+    closeCamera();
+    document.getElementById('result').textContent =
+      'Lỗi camera: ' + e.message;
+  } finally {
+    opening = false;
+  }
+}
+
+function scanNext() {
+  if (!stream || scanning) return;
+
+  if (typeof jsQR !== 'function') {
+    document.getElementById('result').textContent =
+      'Không tải được thư viện QR.';
+    return;
+  }
+
+  scanning = true;
+
+  document.getElementById('next').hidden = true;
+  document.getElementById('result').textContent =
+    'Đưa mã QR vào khung hình';
+
+  scan();
+}
+
+function scan() {
+  if (!scanning) return;
+
+  if (video.readyState >= 2 && video.videoWidth) {
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+
+    ctx.drawImage(
+      video, 0, 0, canvas.width, canvas.height
+    );
+
+    const image = ctx.getImageData(
+      0, 0, canvas.width, canvas.height
+    );
+
+    const code = jsQR(
+      image.data, image.width, image.height
+    );
+
+    if (code && code.data) {
+      scanning = false;
+
+      document.getElementById('result').textContent =
+        'QUÉT THÀNH CÔNG: ' + code.data;
+
+      document.getElementById('next').hidden = false;
+
+      if (navigator.vibrate) navigator.vibrate(150);
+
+      return;
+    }
+  }
+
+  frameId = requestAnimationFrame(scan);
+}
+
+function closeCamera() {
+  scanning = false;
+
+  if (frameId !== null) {
+    cancelAnimationFrame(frameId);
+    frameId = null;
+  }
+
+  if (stream) {
+    stream.getTracks().forEach(t => t.stop());
+    stream = null;
+  }
+
+  video.srcObject = null;
+
+  document.getElementById('scanner').hidden = true;
+  document.getElementById('next').hidden = true;
+  document.getElementById('stop').hidden = true;
+  document.getElementById('start').hidden = false;
+}
+
+window.addEventListener('pagehide', closeCamera);
+</script>
+
+</body>
+</html>
